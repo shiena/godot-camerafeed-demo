@@ -343,7 +343,7 @@ func _update_scene_transform() -> void:
 
 	if OS.get_name() == "Web":
 		_update_rotation_container_layout(0.0)
-		aspect_container.ratio = preview_size.x / preview_size.y
+		_update_web_preview_ratio(preview_size)
 	else:
 		var feed_rotation := camera_feed.feed_transform.get_rotation()
 		_update_rotation_container_layout(feed_rotation)
@@ -366,6 +366,13 @@ func _get_preview_size(mat: ShaderMaterial) -> Vector2:
 			if texture:
 				return texture.get_size()
 	return Vector2.ZERO
+
+
+func _update_web_preview_ratio(preview_size: Vector2) -> void:
+	if preview_size.x > 0 and preview_size.y > 0:
+		var ratio := preview_size.x / preview_size.y
+		if not is_equal_approx(aspect_container.ratio, ratio):
+			aspect_container.ratio = ratio
 
 
 func _get_selected_format_size() -> Vector2:
@@ -424,6 +431,8 @@ func _on_frame_changed() -> void:
 	if not _texture_initialized:
 		_setup_textures()
 		_update_scene_transform()
+	elif OS.get_name() == "Web":
+		_update_web_preview_ratio(_get_preview_size(camera_preview.material))
 
 	var current_transform := camera_feed.feed_transform
 	if current_transform != _last_feed_transform:
