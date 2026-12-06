@@ -348,9 +348,8 @@ func _get_fps(format: Dictionary) -> float:
 	var denominator: int = format.get("frame_denominator", 0)
 	if numerator <= 0 or denominator <= 0:
 		return 0.0
-	# Linux uses frame interval (fps = denominator / numerator).
-	# Other platforms use frame rate (fps = numerator / denominator).
-	if OS.get_name() == "Linux":
+	# Linux and Windows report the frame interval in seconds per frame.
+	if OS.get_name() in ["Linux", "Windows"]:
 		return float(denominator) / float(numerator)
 	return float(numerator) / float(denominator)
 
