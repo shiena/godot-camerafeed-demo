@@ -45,10 +45,10 @@ void fragment() {
 		vec2 cbcr = texture(cbcr_texture, base_uv).rg;
 		color = normalize_ycbcr(y, cbcr);
 	} else if (mode == 2) {
-		// YCbCr interleaved (YUYV/NV12 style)
-		vec2 parity = floor(mod(UV / TEXTURE_PIXEL_SIZE, 2));
-		vec2 UV_u = UV - parity * vec2(1.0, 0.0) * TEXTURE_PIXEL_SIZE;
-		vec2 UV_v = UV + (vec2(1.0, 0.0) - parity) * vec2(1.0, 0.0) * TEXTURE_PIXEL_SIZE;
+		float width = float(textureSize(ycbcr_texture, 0).x);
+		float parity = mod(floor(UV.x * width), 2.0);
+		vec2 UV_u = UV - vec2(parity / width, 0.0);
+		vec2 UV_v = UV + vec2((1.0 - parity) / width, 0.0);
 		float y = texture(ycbcr_texture, base_uv).r;
 		vec2 cbcr = vec2(
 			texture(ycbcr_texture, clamp_uv(UV_u)).g,

@@ -25,6 +25,7 @@ var _selection_revision := 0
 var _initialized := false
 var _cached_formats: Array = []
 var _last_feed_transform: Transform2D
+var _preview_quad_texture: ImageTexture
 var _texture_initialized := false
 var _is_mobile := false
 
@@ -371,19 +372,6 @@ func _update_preview_ratio(preview_size: Vector2) -> void:
 			aspect_container.ratio = ratio
 
 
-func _get_selected_format_size() -> Vector2:
-	var selected_index: int = format_list.selected
-	if selected_index < 0 or selected_index >= _cached_formats.size():
-		return Vector2.ZERO
-
-	var format: Dictionary = _cached_formats[selected_index]
-	var width: int = format.get("width", 0)
-	var height: int = format.get("height", 0)
-	if width <= 0 or height <= 0:
-		return Vector2.ZERO
-	return Vector2(width, height)
-
-
 func _get_fps(format: Dictionary) -> float:
 	var numerator: int = format.get("frame_numerator", 0)
 	var denominator: int = format.get("frame_denominator", 0)
@@ -449,26 +437,22 @@ func _setup_textures() -> void:
 	ycbcr_texture.which_feed = CameraServer.FeedImage.FEED_YCBCR_IMAGE
 
 	var datatype := camera_feed.get_datatype() as CameraFeed.FeedDataType
-	var texture_size := Vector2.ZERO
 
 	match datatype:
 		CameraFeed.FeedDataType.FEED_RGB:
 			rgb_texture.camera_feed_id = camera_feed.get_id()
 			mat.set_shader_parameter(&"rgb_texture", rgb_texture)
 			mat.set_shader_parameter(&"mode", ShaderMode.RGB)
-			texture_size = rgb_texture.get_size()
 		CameraFeed.FeedDataType.FEED_YCBCR_SEP:
 			y_texture.camera_feed_id = camera_feed.get_id()
 			cbcr_texture.camera_feed_id = camera_feed.get_id()
 			mat.set_shader_parameter(&"y_texture", y_texture)
 			mat.set_shader_parameter(&"cbcr_texture", cbcr_texture)
 			mat.set_shader_parameter(&"mode", ShaderMode.YCBCR_SEP)
-			texture_size = y_texture.get_size()
 		CameraFeed.FeedDataType.FEED_YCBCR:
 			ycbcr_texture.camera_feed_id = camera_feed.get_id()
 			mat.set_shader_parameter(&"ycbcr_texture", ycbcr_texture)
 			mat.set_shader_parameter(&"mode", ShaderMode.YCBCR)
-			texture_size = ycbcr_texture.get_size()
 		_:
 			print("Skip formats that are not supported.")
 			return
@@ -478,15 +462,11 @@ func _setup_textures() -> void:
 		var color_range := _get_color_range(_cached_formats[selected_index])
 		mat.set_shader_parameter(&"color_range", color_range)
 
-	var preview_size := texture_size
-	if preview_size.round().x <= 0 or preview_size.round().y <= 0:
-		preview_size = _get_selected_format_size()
-	if preview_size.round().x <= 0 or preview_size.round().y <= 0:
-		return
-
-	var white_image := Image.create(int(preview_size.x), int(preview_size.y), false, Image.FORMAT_RGBA8)
-	white_image.fill(Color.WHITE)
-	camera_preview.texture = ImageTexture.create_from_image(white_image)
+	if not _preview_quad_texture:
+		var image := Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
+		image.fill(Color.WHITE)
+		_preview_quad_texture = ImageTexture.create_from_image(image)
+	camera_preview.texture = _preview_quad_texture
 
 	_texture_initialized = true
 	start_or_stop_button.text = "Stop"
