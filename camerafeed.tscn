@@ -75,6 +75,7 @@ grow_vertical = 2
 color = Color(0, 0, 0, 1)
 
 [node name="CameraDisplay" type="Control" parent="." unique_id=1623134024]
+clip_contents = true
 anchors_preset = 0
 offset_left = 20.0
 offset_top = 20.0
@@ -100,6 +101,7 @@ grow_vertical = 2
 mouse_filter = 2
 
 [node name="AspectContainer" type="AspectRatioContainer" parent="CameraDisplay/MirrorContainer/RotationContainer" unique_id=681257492]
+stretch_mode = 3
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
