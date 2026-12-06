@@ -237,6 +237,21 @@ func _rebuild_format_list() -> void:
 	_texture_initialized = false
 
 
+func _find_unique_format_by_size(size: Vector2i) -> int:
+	if size.x <= 0 or size.y <= 0:
+		return -1
+
+	var match_index := -1
+	for index in _cached_formats.size():
+		var candidate: Dictionary = _cached_formats[index]
+		if candidate.get("width", 0) == size.x and candidate.get("height", 0) == size.y:
+			# Frame dimensions alone cannot distinguish formats with the same size.
+			if match_index >= 0:
+				return -1
+			match_index = index
+	return match_index
+
+
 func _get_format_item_text(format: Dictionary) -> String:
 	var width: int = format.get("width", 0)
 	var height: int = format.get("height", 0)
@@ -445,6 +460,12 @@ func _setup_textures() -> void:
 		_:
 			print("Skip formats that are not supported.")
 			return
+
+	if not format_list.disabled and format_list.selected < 0:
+		var index := _find_unique_format_by_size(Vector2i(_get_preview_size(mat)))
+		if index >= 0:
+			_applied_format = _cached_formats[index]
+			format_list.select(index)
 
 	var selected_index: int = format_list.selected
 	if selected_index >= 0 and selected_index < _cached_formats.size():
