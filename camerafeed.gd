@@ -211,30 +211,30 @@ func _selection_is_current(revision: int) -> bool:
 
 
 func _update_format_list() -> void:
-	format_list.clear()
-
-	if not camera_feed:
-		return
-
-	_cached_formats = camera_feed.get_formats()
-	if _cached_formats.is_empty():
-		_cached_formats = [{}]
-		format_list.add_item("Default")
-		format_list.disabled = true
-		start_or_stop_button.disabled = false
+	_rebuild_format_list()
+	start_or_stop_button.disabled = false
+	if format_list.disabled:
 		var revision := _selection_revision
 		await get_tree().process_frame
 		if _selection_is_current(revision):
 			_start_camera_feed()
-		return
+	else:
+		format_list.select(0)
+		await _on_format_list_item_selected(0)
 
-	format_list.disabled = false
-	start_or_stop_button.disabled = false
-	for format: Dictionary in _cached_formats:
-		format_list.add_item(_get_format_item_text(format))
 
-	format_list.selected = 0
-	await _on_format_list_item_selected(0)
+func _rebuild_format_list() -> void:
+	format_list.clear()
+	_cached_formats = camera_feed.get_formats()
+	format_list.disabled = _cached_formats.is_empty()
+	if format_list.disabled:
+		_cached_formats = [{}]
+		format_list.add_item("Default")
+	else:
+		for format: Dictionary in _cached_formats:
+			format_list.add_item(_get_format_item_text(format))
+		format_list.select(_cached_formats.find(_applied_format))
+	_texture_initialized = false
 
 
 func _get_format_item_text(format: Dictionary) -> String:
@@ -252,31 +252,10 @@ func _get_format_item_text(format: Dictionary) -> String:
 	return item
 
 
-func _refresh_format_list() -> void:
-	if not camera_feed:
-		return
-
-	var updated_formats := camera_feed.get_formats()
-	if updated_formats.is_empty():
-		_cached_formats = [{}]
-		format_list.clear()
-		format_list.add_item("Default")
-		format_list.disabled = true
-		return
-
-	_cached_formats = updated_formats
-	format_list.clear()
-	for format: Dictionary in _cached_formats:
-		format_list.add_item(_get_format_item_text(format))
-	format_list.disabled = false
-	format_list.select(_cached_formats.find(_applied_format))
-	_texture_initialized = false
-
-
 func _on_camera_format_changed() -> void:
 	if not camera_feed:
 		return
-	_refresh_format_list()
+	_rebuild_format_list()
 
 
 func _on_format_list_item_selected(index: int) -> void:
