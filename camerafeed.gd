@@ -315,6 +315,9 @@ func _start_camera_feed() -> void:
 		camera_feed.frame_changed.connect(_on_frame_changed)
 
 	camera_feed.feed_is_active = true
+	start_or_stop_button.text = "Stop" if camera_feed.feed_is_active else "Start"
+	if not camera_feed.feed_is_active:
+		camera_preview.texture = null
 
 
 func _is_mobile_web() -> bool:
@@ -476,7 +479,6 @@ func _setup_textures() -> void:
 	camera_preview.texture = _preview_quad_texture
 
 	_texture_initialized = true
-	start_or_stop_button.text = "Stop"
 
 
 func _on_start_or_stop_button_pressed() -> void:
@@ -488,7 +490,6 @@ func _on_start_or_stop_button_pressed() -> void:
 		start_or_stop_button.text = "Start"
 	else:
 		_start_camera_feed()
-		start_or_stop_button.text = "Stop"
 
 
 func _on_reload_button_pressed() -> void:
