@@ -23,6 +23,7 @@ enum ColorRange { FULL = 0, VIDEO = 1 }
 var camera_feed: CameraFeed
 var _selection_revision := 0
 var _initialized := false
+var _applied_format: Dictionary = {}
 var _cached_formats: Array = []
 var _last_feed_transform: Transform2D
 var _preview_quad_texture: ImageTexture
@@ -176,6 +177,7 @@ func _clear_selected_feed() -> void:
 			camera_feed.format_changed.disconnect(_on_camera_format_changed)
 		camera_feed.feed_is_active = false
 		camera_feed = null
+	_applied_format = {}
 	_cached_formats = []
 	format_list.clear()
 	camera_preview.texture = null
@@ -254,7 +256,6 @@ func _refresh_format_list() -> void:
 	if not camera_feed:
 		return
 
-	var previous_index: int = format_list.selected
 	var updated_formats := camera_feed.get_formats()
 	if updated_formats.is_empty():
 		_cached_formats = [{}]
@@ -268,7 +269,7 @@ func _refresh_format_list() -> void:
 	for format: Dictionary in _cached_formats:
 		format_list.add_item(_get_format_item_text(format))
 	format_list.disabled = false
-	format_list.select(clampi(previous_index, 0, updated_formats.size() - 1))
+	format_list.select(_cached_formats.find(_applied_format))
 	_texture_initialized = false
 
 
@@ -279,18 +280,24 @@ func _on_camera_format_changed() -> void:
 
 
 func _on_format_list_item_selected(index: int) -> void:
-	if not camera_feed:
+	if not camera_feed or index < 0 or index >= _cached_formats.size():
 		return
 
 	_selection_revision += 1
 	var revision := _selection_revision
-	if camera_feed.feed_is_active:
+	var was_active := camera_feed.feed_is_active
+	if was_active:
 		camera_feed.feed_is_active = false
 		await get_tree().create_timer(CAMERA_DEACTIVATION_DELAY).timeout
 
 	if not _selection_is_current(revision):
 		return
-	camera_feed.set_format(index, {})
+	if not camera_feed.set_format(index, {}):
+		format_list.select(_cached_formats.find(_applied_format))
+		if was_active:
+			_start_camera_feed()
+		return
+	_applied_format = _cached_formats[index]
 
 	await get_tree().process_frame
 	if _selection_is_current(revision):
