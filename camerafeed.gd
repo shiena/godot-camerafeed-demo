@@ -21,6 +21,7 @@ enum ColorRange { FULL = 0, VIDEO = 1 }
 @onready var permission_panel := $PermissionPanel
 
 var camera_feed: CameraFeed
+var _selection_revision := 0
 var _initialized := false
 var _cached_formats: Array = []
 var _last_feed_transform: Transform2D
@@ -131,19 +132,11 @@ func _reload_camera_list() -> void:
 func _on_camera_feeds_updated() -> void:
 	var feeds := CameraServer.feeds()
 
-	if feeds.size() == camera_list.item_count:
-		var all_match := true
-		for i in feeds.size():
-			if feeds[i].get_name() != camera_list.get_item_text(i):
-				all_match = false
-				break
-		if all_match:
-			return
-
-	camera_list.clear()
-	format_list.clear()
-
 	if feeds.is_empty():
+		if camera_list.disabled and camera_list.item_count == 1:
+			return
+		_clear_selected_feed()
+		camera_list.clear()
 		camera_list.add_item("No cameras found")
 		camera_list.disabled = true
 		format_list.add_item("No formats available")
@@ -151,29 +144,67 @@ func _on_camera_feeds_updated() -> void:
 		start_or_stop_button.disabled = true
 		return
 
-	camera_list.disabled = false
-	for feed: CameraFeed in feeds:
-		camera_list.add_item(feed.get_name())
+	var same_list: bool = feeds.size() == camera_list.item_count
+	if same_list:
+		for i in feeds.size():
+			if camera_list.get_item_metadata(i) != feeds[i]:
+				same_list = false
+				break
+	if not same_list:
+		camera_list.clear()
+		for feed: CameraFeed in feeds:
+			camera_list.add_item(feed.get_name(), feed.get_id())
+			camera_list.set_item_metadata(camera_list.item_count - 1, feed)
 
-	_on_camera_list_item_selected(camera_list.selected)
+	camera_list.disabled = false
+	var selected_index := feeds.find(camera_feed)
+	if selected_index >= 0:
+		camera_list.select(selected_index)
+		return
+
+	camera_list.select(0)
+	_on_camera_list_item_selected(0)
+
+
+func _clear_selected_feed() -> void:
+	_selection_revision += 1
+	if camera_feed:
+		if camera_feed.frame_changed.is_connected(_on_frame_changed):
+			camera_feed.frame_changed.disconnect(_on_frame_changed)
+		if camera_feed.format_changed.is_connected(_on_camera_format_changed):
+			camera_feed.format_changed.disconnect(_on_camera_format_changed)
+		camera_feed.feed_is_active = false
+		camera_feed = null
+	_cached_formats = []
+	format_list.clear()
+	camera_preview.texture = null
+	camera_preview.rotation = 0
+	_texture_initialized = false
+	start_or_stop_button.text = "Start"
 
 
 func _on_camera_list_item_selected(index: int) -> void:
-	var camera_feeds := CameraServer.feeds()
-	if index < 0 or index >= camera_feeds.size():
+	if index < 0 or index >= camera_list.item_count:
+		return
+	var feed := camera_list.get_item_metadata(index) as CameraFeed
+	if not feed or not CameraServer.feeds().has(feed) or feed == camera_feed:
 		return
 
-	if camera_feed and camera_feed.feed_is_active:
-		camera_feed.feed_is_active = false
+	var was_active := camera_feed != null and camera_feed.feed_is_active
+	_clear_selected_feed()
+	camera_feed = feed
+	if was_active:
+		var revision := _selection_revision
 		await get_tree().create_timer(CAMERA_DEACTIVATION_DELAY).timeout
-	if camera_feed and camera_feed.format_changed.is_connected(_on_camera_format_changed):
-		camera_feed.format_changed.disconnect(_on_camera_format_changed)
+		if not _selection_is_current(revision):
+			return
 
-	camera_feed = camera_feeds[index]
-	if not camera_feed.format_changed.is_connected(_on_camera_format_changed):
-		camera_feed.format_changed.connect(_on_camera_format_changed, ConnectFlags.CONNECT_DEFERRED)
-	_cached_formats = []
+	camera_feed.format_changed.connect(_on_camera_format_changed, ConnectFlags.CONNECT_DEFERRED)
 	await _update_format_list()
+
+
+func _selection_is_current(revision: int) -> bool:
+	return revision == _selection_revision and camera_feed != null and CameraServer.feeds().has(camera_feed)
 
 
 func _update_format_list() -> void:
@@ -188,8 +219,10 @@ func _update_format_list() -> void:
 		format_list.add_item("Default")
 		format_list.disabled = true
 		start_or_stop_button.disabled = false
+		var revision := _selection_revision
 		await get_tree().process_frame
-		_start_camera_feed()
+		if _selection_is_current(revision):
+			_start_camera_feed()
 		return
 
 	format_list.disabled = false
@@ -248,14 +281,19 @@ func _on_format_list_item_selected(index: int) -> void:
 	if not camera_feed:
 		return
 
+	_selection_revision += 1
+	var revision := _selection_revision
 	if camera_feed.feed_is_active:
 		camera_feed.feed_is_active = false
 		await get_tree().create_timer(CAMERA_DEACTIVATION_DELAY).timeout
 
+	if not _selection_is_current(revision):
+		return
 	camera_feed.set_format(index, {})
 
 	await get_tree().process_frame
-	_start_camera_feed()
+	if _selection_is_current(revision):
+		_start_camera_feed()
 
 
 func _start_camera_feed() -> void:
@@ -449,23 +487,20 @@ func _setup_textures() -> void:
 	start_or_stop_button.text = "Stop"
 
 
-func _on_start_or_stop_button_pressed(change_label := true) -> void:
+func _on_start_or_stop_button_pressed() -> void:
 	if camera_feed and camera_feed.feed_is_active:
 		camera_feed.feed_is_active = false
-		await get_tree().process_frame
 		camera_preview.texture = null
 		camera_preview.rotation = 0
 		_texture_initialized = false
-		if change_label:
-			start_or_stop_button.text = "Start"
+		start_or_stop_button.text = "Start"
 	else:
 		_start_camera_feed()
-		if change_label:
-			start_or_stop_button.text = "Stop"
+		start_or_stop_button.text = "Stop"
 
 
 func _on_reload_button_pressed() -> void:
-	_on_start_or_stop_button_pressed(false)
+	_clear_selected_feed()
 	_reload_camera_list()
 
 
